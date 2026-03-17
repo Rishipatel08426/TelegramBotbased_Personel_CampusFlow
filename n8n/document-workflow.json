@@ -1,0 +1,75 @@
+{
+  "name": "CampusFlow Document Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campusflow/document",
+        "responseMode": "lastNode"
+      },
+      "id": "document-webhook",
+      "name": "Document Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        280
+      ],
+      "webhookId": "campusflow-document"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nreturn [{ json: { userId: body.userId || '', fileName: body.fileName || '', mediaUrl: body.mediaUrl || '', command: body.command || 'upload' } }];"
+      },
+      "id": "normalize-document",
+      "name": "Normalize Document Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"message\":\"Document workflow ready\",\"fileName\":\"{{$json.fileName}}\"}"
+      },
+      "id": "respond-document",
+      "name": "Respond Document",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        740,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Document Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Document Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Document Payload": {
+      "main": [
+        [
+          {
+            "node": "Respond Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "campusflow-documents-1"
+}

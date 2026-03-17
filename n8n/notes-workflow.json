@@ -1,0 +1,75 @@
+{
+  "name": "CampusFlow Notes Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campusflow/note",
+        "responseMode": "lastNode"
+      },
+      "id": "note-webhook",
+      "name": "Note Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        280
+      ],
+      "webhookId": "campusflow-note"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nreturn [{ json: { userId: body.userId, userEmail: body.userEmail || '', title: body.title, content: body.content, action: body.action || 'save' } }];"
+      },
+      "id": "normalize-note",
+      "name": "Normalize Note Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"message\":\"Note request received\",\"action\":\"{{$json.action}}\"}"
+      },
+      "id": "respond-note",
+      "name": "Respond Note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        740,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Note Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Note Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Note Payload": {
+      "main": [
+        [
+          {
+            "node": "Respond Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "campusflow-notes-1"
+}

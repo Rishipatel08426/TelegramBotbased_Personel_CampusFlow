@@ -1,0 +1,169 @@
+{
+  "name": "CampusFlow Reminder Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "reminder-cron",
+      "name": "Reminder Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://firestore.googleapis.com/v1/projects/{{$env.FIREBASE_PROJECT_ID}}/databases/(default)/documents/tasks"
+      },
+      "id": "fetch-tasks",
+      "name": "Fetch Tasks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        470,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $json.documents || [];\nconst now = Date.now();\nconst outgoing = [];\nfor (const doc of docs) {\n  const fields = doc.fields || {};\n  const deadline = new Date(fields.deadline?.stringValue || '').getTime();\n  const remaining = deadline - now;\n  const status = fields.status?.stringValue;\n  if (!deadline || status === 'completed') continue;\n  const reminder24Sent = fields.reminder24Sent?.booleanValue === true;\n  const reminder12Sent = fields.reminder12Sent?.booleanValue === true;\n  const reminder1Sent = fields.reminder1Sent?.booleanValue === true;\n  if (remaining <= 24*60*60*1000 && remaining > 23*60*60*1000 && !reminder24Sent) outgoing.push({ json: { level: '24h', path: doc.name, title: fields.title?.stringValue, userPhone: fields.userPhone?.stringValue || '', reminderField: 'reminder24Sent' } });\n  if (remaining <= 12*60*60*1000 && remaining > 11*60*60*1000 && !reminder12Sent) outgoing.push({ json: { level: '12h', path: doc.name, title: fields.title?.stringValue, userPhone: fields.userPhone?.stringValue || '', reminderField: 'reminder12Sent' } });\n  if (remaining <= 60*60*1000 && remaining > 55*60*1000 && !reminder1Sent) outgoing.push({ json: { level: '1h', path: doc.name, title: fields.title?.stringValue, userPhone: fields.userPhone?.stringValue || '', reminderField: 'reminder1Sent' } });\n}\nreturn outgoing;"
+      },
+      "id": "pick-reminders",
+      "name": "Pick Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twilio.com/2010-04-01/Accounts/{{$env.TWILIO_ACCOUNT_SID}}/Messages.json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "From",
+              "value": "={{'whatsapp:' + $env.TWILIO_WHATSAPP_NUMBER}}"
+            },
+            {
+              "name": "To",
+              "value": "={{'whatsapp:' + $json.userPhone}}"
+            },
+            {
+              "name": "Body",
+              "value": "=CampusFlow reminder: {{$json.title}} is due in {{$json.level}}."
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth"
+      },
+      "id": "send-reminder",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        980,
+        220
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "twilio-basic-auth",
+          "name": "CampusFlow Twilio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{'https://firestore.googleapis.com/v1/' + $json.path + '?updateMask.fieldPaths=' + $json.reminderField}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"fields\":{\"{{$json.reminderField}}\":{\"booleanValue\":true}}}"
+      },
+      "id": "mark-flag",
+      "name": "Mark Reminder Flag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        980,
+        360
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "google-firestore-credential",
+          "name": "CampusFlow Firestore Service"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Reminder Cron": {
+      "main": [
+        [
+          {
+            "node": "Fetch Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Tasks": {
+      "main": [
+        [
+          {
+            "node": "Pick Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Reminders": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark Reminder Flag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "campusflow-reminders-1"
+}

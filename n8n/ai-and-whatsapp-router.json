@@ -1,0 +1,205 @@
+{
+  "name": "CampusFlow AI and WhatsApp Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campusflow/ai",
+        "responseMode": "lastNode"
+      },
+      "id": "ai-webhook",
+      "name": "AI Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        160
+      ],
+      "webhookId": "campusflow-ai"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campusflow/whatsapp",
+        "responseMode": "responseNode"
+      },
+      "id": "whatsapp-webhook",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        420
+      ],
+      "webhookId": "campusflow-whatsapp"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nif (body.action === 'summarize') {\n  return [{ json: { prompt: `Summarize the following text into exactly 3 concise bullet points:\\n${body.text}` } }];\n}\nreturn [{ json: { prompt: `Convert this student message into JSON with fields title and deadlineISO when possible: ${body.text}` } }];"
+      },
+      "id": "build-ai-prompt",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.GROQ_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"model\":\"{{$env.GROQ_MODEL || 'llama-3.3-70b-versatile'}}\",\"messages\":[{\"role\":\"user\",\"content\":\"{{$json.prompt}}\"}]}"
+      },
+      "id": "openai-call",
+      "name": "Groq Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        740,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $json.choices?.[0]?.message?.content || 'No content';\nreturn [{ json: { summary: content } }];"
+      },
+      "id": "format-ai-response",
+      "name": "Format AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"summary\":\"{{$json.summary}}\"}"
+      },
+      "id": "respond-ai",
+      "name": "Respond AI",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nconst incoming = (body.Body || '').trim();\nconst lower = incoming.toLowerCase();\nlet route = 'unknown';\nif (lower.startsWith('add task')) route = 'task';\nelse if (lower.startsWith('show my tasks')) route = 'showTasks';\nelse if (lower.startsWith('save note')) route = 'saveNote';\nelse if (lower.startsWith('show notes')) route = 'showNotes';\nelse if (lower.startsWith('summarize:')) route = 'summarize';\nelse if (lower.startsWith('show documents')) route = 'showDocuments';\nreturn [{ json: { route, incoming, from: body.From || '' } }];"
+      },
+      "id": "classify-whatsapp",
+      "name": "Classify WhatsApp Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=CampusFlow received: {{$json.route}} command. Connect this route to task, note, document, and AI workflows."
+      },
+      "id": "respond-whatsapp",
+      "name": "Respond WhatsApp",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        740,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "AI Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "Groq Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat": {
+      "main": [
+        [
+          {
+            "node": "Format AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format AI Response": {
+      "main": [
+        [
+          {
+            "node": "Respond AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Classify WhatsApp Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify WhatsApp Message": {
+      "main": [
+        [
+          {
+            "node": "Respond WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "campusflow-ai-router-1"
+}
